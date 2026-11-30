@@ -1062,19 +1062,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const dateFmt = { month: 'short', day: 'numeric', year: 'numeric' };
 
-  // Payment due date (14 days out from today).
+  // Payment due date — FIXED to Dec 16, 2026 for every participant, whatever
+  // day they take the survey. (Months are 0-based: 11 = December.)
   const targetDueDateEl = document.getElementById("dynamicDueDate");
   if (targetDueDateEl) {
-    const due = new Date();
-    due.setDate(due.getDate() + 14);
+    const due = new Date(2026, 11, 16);
     targetDueDateEl.textContent = due.toLocaleDateString('en-US', dateFmt);
   }
 
-  // Statement "As of" date (statement closed ~14 days ago).
+  // Statement "As of" date — FIXED to Nov 18, 2026 for every participant.
+  // (Months are 0-based: 10 = November.)
   const statementDateEl = document.getElementById("statementDate");
   if (statementDateEl) {
-    const closed = new Date();
-    closed.setDate(closed.getDate() - 14);
+    const closed = new Date(2026, 10, 18);
     statementDateEl.textContent = closed.toLocaleDateString('en-US', dateFmt);
   }
 
