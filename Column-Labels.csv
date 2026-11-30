@@ -31,6 +31,7 @@ cc_totalTimeSeconds,Total time (sec)
 cc_firstInteractionSeconds,Time to first interaction (sec)
 cc_firstSliderUseSeconds,Time to first slider use (sec)
 cc_firstCustomInputSeconds,Time to first custom input (sec)
+cc_firstChoiceSeconds,Time to first option selected (sec)
 cc_mouseClicks,Mouse clicks
 cc_mouseMoveSamples,Mouse-move samples
 cc_mouseDistancePx,Mouse distance (px)
@@ -48,11 +49,44 @@ cc_hoverCurrent,Hovers: Current Balance
 cc_hoverMinimum,Hovers: Minimum Payment
 cc_hoverOther,Hovers: Other Amount
 cc_hoverEvents,Hover events (timeline)
+cc_touchCapable,Touch-capable device
+cc_usedTouch,Used touch
+cc_tapCount,Taps
+cc_swipeCount,Swipes
+cc_pinchCount,Pinch-zoom gestures
+cc_chartTaps,Taps on graph area
+cc_sliderTouchCount,Slider finger drags
+cc_sliderTouchTotalSeconds,Slider drag time (sec)
+cc_tapLog,Tap log (timeline)
+cc_sliderTouches,Slider drags (detail)
+cc_seenSlider,Saw: slider
+cc_seenSliderMessage,Saw: slider cost message
+cc_seenOptions,Saw: payment options
+cc_seenResultCards,Saw: summary cards
+cc_seenChart,Saw: graph
+cc_viewSliderSeconds,Time on screen: slider (sec)
+cc_viewSliderMessageSeconds,Time on screen: slider message (sec)
+cc_viewOptionsSeconds,Time on screen: options (sec)
+cc_viewResultCardsSeconds,Time on screen: summary cards (sec)
+cc_viewChartSeconds,Time on screen: graph (sec)
+cc_firstSeenChartSeconds,First saw graph (sec)
+cc_firstSeenSliderMessageSeconds,First saw slider message (sec)
+cc_seenChartBeforeChoice,Saw graph before choosing
+cc_seenSliderMessageBeforeChoice,Saw slider message before choosing
+cc_seenResultCardsBeforeChoice,Saw summary cards before choosing
+cc_defaultFontSizePx,Browser text size (px)
+cc_pageLoadSeconds,Page load time (sec)
+cc_domReadySeconds,Page ready time (sec)
+cc_connectionType,Connection type
 cc_dataQualityFlag,Data quality flag
 cc_flagNoChoice,Flag: no choice submitted
 cc_flagNoInteraction,Flag: no interaction
 cc_flagVeryFast,Flag: very fast (<3s)
 cc_flagNeverPayoff,Flag: never pays off
+cc_flagInfoNotSeen,Flag: cost info never on screen
+cc_flagLeftPageLong,Flag: left page 30s+
+cc_flagLargeText,Flag: enlarged text
+cc_flagSlowLoad,Flag: slow load (>5s)
 cc_startTimestamp,Payment task start
 cc_endTimestamp,Payment task end (submit)
 cc_raw,Raw JSON record (backup)

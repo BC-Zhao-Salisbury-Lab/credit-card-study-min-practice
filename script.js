@@ -86,7 +86,19 @@ const tracking = {
   focusBlurEvents: [],     // [t(ms), 'blur'|'focus'] tab visibility changes
   timeHiddenMs: 0,         // total time the page/tab was hidden
   firstInteractionTime: null, // ms from load to the very first interaction
-  clickLog: []             // [t(ms), label] of meaningful clicks (options, submit, notches)
+  clickLog: [],            // [t(ms), label] of meaningful clicks (options, submit, notches)
+  firstChoiceTime: null,   // ms from load to the first payment-option selection
+
+  // ── Touch telemetry (phones/tablets) ─────────────────────────────────────
+  // Note: browsers also fire a "click" after a tap, so taps are counted in
+  // mouseClicks too; these fields isolate genuine touch behavior.
+  touchCapable: (navigator.maxTouchPoints || 0) > 0 || ('ontouchstart' in window),
+  tapCount: 0,             // short touches that didn't move (taps)
+  tapLog: [],              // [t(ms), label] of meaningful taps
+  swipeCount: 0,           // touches that moved ≥10px outside the slider (scroll/swipe)
+  pinchCount: 0,           // multi-finger gestures (pinch-zoom attempts)
+  chartTaps: 0,            // taps on the graph / summary cards area
+  sliderTouches: []        // [t(ms), durationMs, startValue, endValue] per finger drag on the slider
 };
 
 // ─── UI Element Selectors ───────────────────────────────────
@@ -446,7 +458,7 @@ function updateSubmitState() {
 document.querySelectorAll('input[name="payOption"]').forEach(radio => {
   radio.addEventListener('change', () => {
     tracking.interactionCount++;
-    if (!tracking.firstChoice) { tracking.firstChoice = radio.value; }
+    if (!tracking.firstChoice) { tracking.firstChoice = radio.value; tracking.firstChoiceTime = Date.now() - tracking.startTime; }
     tracking.finalChoice = radio.value;
 
     if (radio.value === 'other') {
@@ -540,7 +552,7 @@ if (paymentInput) {
     const customRadio = document.getElementById("radioOther");
     if (customRadio) {
       customRadio.checked = true;
-      if (!tracking.firstChoice) tracking.firstChoice = "other";
+      if (!tracking.firstChoice) { tracking.firstChoice = "other"; tracking.firstChoiceTime = Date.now() - tracking.startTime; }
       tracking.finalChoice = "other";
     }
 
@@ -617,15 +629,32 @@ function getSessionData() {
   const fo        = finalOutcome(tracking.finalChoice, tracking.customAmount);
   const noChoice  = !tracking.finalChoice;
 
+  const sv  = typeof window.__ccSectionViews === 'function' ? window.__ccSectionViews() : {};
+  const env = getEnvironmentInfo();
+  const secVal = function (name, key) { return sv[name] ? sv[name][key] : null; };
+
+  // Device-condition flags
+  const flagLargeText    = env.defaultFontSizePx !== null && env.defaultFontSizePx >= 18;
+  const flagSlowLoad     = env.pageLoadSeconds !== null && env.pageLoadSeconds > 5;
+  const flagLeftPageLong = tracking.timeHiddenMs >= 30000;
+  // In layouts that show cost information (message, summary cards or graph),
+  // none of it was ever on screen before submitting.
+  const infoSections  = ["sliderMessage", "resultCards", "chart"].filter(function (k) { return secVal(k, "shown"); });
+  const flagInfoNotSeen = infoSections.length > 0 && infoSections.every(function (k) { return !secVal(k, "seen"); });
+
   // Data-quality flags — problems are surfaced, never silently fixed.
   const flags = [];
   if (noChoice)                        flags.push("NO_CHOICE");
   if (tracking.interactionCount === 0) flags.push("NO_INTERACTION");
   if (totalTimeSeconds < 3)            flags.push("VERY_FAST");
   if (fo.monthlyPayment != null && fo.months === null) flags.push("NEVER_PAYOFF");
+  if (flagInfoNotSeen)                 flags.push("INFO_NOT_SEEN");
+  if (flagLeftPageLong)                flags.push("LEFT_PAGE_LONG");
+  if (flagLargeText)                   flags.push("LARGE_TEXT");
+  if (flagSlowLoad)                    flags.push("SLOW_LOAD");
 
   return {
-    schemaVersion:          "cc-2.0",
+    schemaVersion:          "cc-2.1",
     sessionId:              tracking.sessionId,
 
     // ── Experimental condition (explicit; never inferred) ────────────────
@@ -673,6 +702,43 @@ function getSessionData() {
     clickLog:               tracking.clickLog,
     hoverEvents:            tracking.hoverEvents,
     focusBlurEvents:        tracking.focusBlurEvents,
+    firstChoiceSeconds:     tracking.firstChoiceTime !== null ? Number((tracking.firstChoiceTime / 1000).toFixed(2)) : null,
+
+    // ── Touch telemetry (phones/tablets) ─────────────────────────────────
+    touchCapable:           tracking.touchCapable,
+    usedTouch:              (tracking.tapCount + tracking.swipeCount + tracking.pinchCount + tracking.sliderTouches.length) > 0,
+    tapCount:               tracking.tapCount,
+    swipeCount:             tracking.swipeCount,
+    pinchCount:             tracking.pinchCount,
+    chartTaps:              tracking.chartTaps,
+    sliderTouchCount:       tracking.sliderTouches.length,
+    sliderTouchTotalSeconds:Number((tracking.sliderTouches.reduce(function (s, x) { return s + x[1]; }, 0) / 1000).toFixed(2)),
+    tapLog:                 tracking.tapLog,
+    sliderTouches:          tracking.sliderTouches,
+
+    // ── What was on screen (per section; null = not part of this layout) ─
+    seenSlider:             secVal("slider", "seen"),
+    seenSliderMessage:      secVal("sliderMessage", "seen"),
+    seenOptions:            secVal("options", "seen"),
+    seenResultCards:        secVal("resultCards", "seen"),
+    seenChart:              secVal("chart", "seen"),
+    viewSliderSeconds:      secVal("slider", "visibleSeconds"),
+    viewSliderMessageSeconds: secVal("sliderMessage", "visibleSeconds"),
+    viewOptionsSeconds:     secVal("options", "visibleSeconds"),
+    viewResultCardsSeconds: secVal("resultCards", "visibleSeconds"),
+    viewChartSeconds:       secVal("chart", "visibleSeconds"),
+    firstSeenChartSeconds:  secVal("chart", "firstSeenSeconds"),
+    firstSeenSliderMessageSeconds: secVal("sliderMessage", "firstSeenSeconds"),
+    seenChartBeforeChoice:  secVal("chart", "seenBeforeFirstChoice"),
+    seenSliderMessageBeforeChoice: secVal("sliderMessage", "seenBeforeFirstChoice"),
+    seenResultCardsBeforeChoice:   secVal("resultCards", "seenBeforeFirstChoice"),
+    sectionViews:           sv,                   // full per-section detail (raw only)
+
+    // ── Device conditions ────────────────────────────────────────────────
+    defaultFontSizePx:      env.defaultFontSizePx,  // browser default text size (16 = standard)
+    pageLoadSeconds:        env.pageLoadSeconds,
+    domReadySeconds:        env.domReadySeconds,
+    connectionType:         env.connectionType,     // 4g / 3g / 2g / slow-2g; blank on iPhone
 
     // ── Task assumptions / parameters (to audit the calculated numbers) ──
     apr:                    ANNUAL_RATE,          // annual interest rate (e.g. 0.2138)
@@ -693,6 +759,10 @@ function getSessionData() {
     flagNoInteraction:      tracking.interactionCount === 0,
     flagVeryFast:           totalTimeSeconds < 3,
     flagNeverPayoff:        (fo.monthlyPayment != null && fo.months === null),
+    flagInfoNotSeen:        flagInfoNotSeen,
+    flagLeftPageLong:       flagLeftPageLong,
+    flagLargeText:          flagLargeText,
+    flagSlowLoad:           flagSlowLoad,
 
     startTimestamp:         new Date(tracking.startTime).toISOString(),
     endTimestamp:           new Date(tracking.endTime).toISOString()
@@ -706,18 +776,27 @@ function getSessionData() {
   function now() { return Date.now() - tracking.startTime; }
   function markFirst() { if (tracking.firstInteractionTime === null) tracking.firstInteractionTime = now(); }
 
+  // Names the meaningful element under a click/tap (null if not meaningful).
+  function targetLabel(t) {
+    if (!t || !t.closest) return null;
+    var row = t.closest(".option-row");
+    if (row) {
+      var radio = row.querySelector('input[name="payOption"]');
+      return "option:" + (radio ? radio.value : "?");
+    }
+    if (t.closest("#submitSessionBtn")) return "submit";
+    if (t.closest(".slider-notch-labels")) return "notch";
+    if (t.id === "paymentRange" || t.closest("#sliderSection")) return "slider";
+    if (t.closest("#chartSection")) return "chart";
+    if (t.closest(".results-grid")) return "results";
+    return null;
+  }
+
   // Clicks — total count + a light log of meaningful targets.
   document.addEventListener("click", function (e) {
     tracking.mouseClicks++;
     markFirst();
-    var t = e.target, label = null;
-    var row = t.closest ? t.closest(".option-row") : null;
-    if (row) {
-      var radio = row.querySelector('input[name="payOption"]');
-      label = "option:" + (radio ? radio.value : "?");
-    } else if (t.closest && t.closest("#submitSessionBtn")) label = "submit";
-    else if (t.closest && t.closest(".slider-notch-labels")) label = "notch";
-    else if (t.id === "paymentRange" || (t.closest && t.closest("#sliderSection"))) label = "slider";
+    var label = targetLabel(e.target);
     if (label && tracking.clickLog.length < 200) tracking.clickLog.push([now(), label]);
   }, true);
 
@@ -783,7 +862,158 @@ function getSessionData() {
       if (tracking.focusBlurEvents.length < 100) tracking.focusBlurEvents.push([now(), "focus"]);
     }
   });
+
+  // ── Touch: taps, swipes, pinches, slider drags ───────────────────────────
+  // A touch is a TAP if it lasts < 500 ms and moves < 10 px; a SWIPE if it moves
+  // ≥ 10 px anywhere except the slider (slider drags are logged separately).
+  var touchStart = null;      // {t, x, y, target, moved, onSlider, sliderStart}
+  var inPinch = false;
+  document.addEventListener("touchstart", function (e) {
+    markFirst();
+    if (e.touches.length >= 2) {
+      if (!inPinch) { tracking.pinchCount++; inPinch = true; }
+      touchStart = null;      // a multi-finger gesture is never a tap/swipe
+      return;
+    }
+    var p = e.touches[0];
+    var onSlider = !!(e.target && e.target.id === "paymentRange");
+    touchStart = {
+      t: Date.now(), x: p.clientX, y: p.clientY, target: e.target, moved: false,
+      onSlider: onSlider, sliderStart: onSlider ? parseFloat(e.target.value) : null
+    };
+  }, { passive: true, capture: true });
+
+  document.addEventListener("touchmove", function (e) {
+    if (!touchStart || e.touches.length !== 1) return;
+    var p = e.touches[0];
+    if (Math.abs(p.clientX - touchStart.x) >= 10 || Math.abs(p.clientY - touchStart.y) >= 10) touchStart.moved = true;
+  }, { passive: true, capture: true });
+
+  function endTouch(e) {
+    if (e.touches.length === 0) inPinch = false;
+    if (!touchStart) return;
+    var s = touchStart; touchStart = null;
+    var dur = Date.now() - s.t;
+    if (s.onSlider) {
+      var endVal = parseFloat(s.target.value);
+      if (tracking.sliderTouches.length < 100) {
+        tracking.sliderTouches.push([s.t - tracking.startTime, dur,
+          Number((s.sliderStart || 0).toFixed(2)), Number((endVal || 0).toFixed(2))]);
+      }
+      return;
+    }
+    if (s.moved) { tracking.swipeCount++; return; }
+    if (dur < 500) {
+      tracking.tapCount++;
+      var label = targetLabel(s.target);
+      if (label === "chart" || label === "results") tracking.chartTaps++;
+      if (label && tracking.tapLog.length < 200) tracking.tapLog.push([s.t - tracking.startTime, label]);
+    }
+  }
+  document.addEventListener("touchend", endTouch, { passive: true, capture: true });
+  document.addEventListener("touchcancel", endTouch, { passive: true, capture: true });
+
+  // ── What was actually on screen ──────────────────────────────────────────
+  // For each key section: was it ever on screen, when it first appeared, and
+  // total seconds on screen. A section counts as "on screen" when at least half
+  // of it is visible, or (for sections taller than the screen) when at least
+  // 250 px of it is visible. Time is not counted while the tab is hidden.
+  // IntersectionObserver measures against the real screen even inside the
+  // Qualtrics iframe, so this works whether the page or the survey scrolls.
+  var SECTIONS = {
+    account:       ".account-summary",
+    slider:        "#sliderSection",
+    sliderMessage: "#sliderMessage",
+    options:       ".content-section.col-left",
+    resultCards:   ".results-grid",
+    chart:         "#chartSection",
+    submit:        ".submit-section"
+  };
+  var views = {};             // name -> {el, inView, since, totalMs, firstMs}
+  function isShown(el) { return !!(el && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden"); }
+  function startView(v) { if (v.since === null) { v.since = Date.now(); if (v.firstMs === null) v.firstMs = now(); } }
+  function stopView(v)  { if (v.since !== null) { v.totalMs += Date.now() - v.since; v.since = null; } }
+
+  if (window.IntersectionObserver) {
+    var thresholds = []; for (var i = 0; i <= 10; i++) thresholds.push(i / 10);
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        var v = en.target.__ccView; if (!v) return;
+        v.inView = en.isIntersecting && (en.intersectionRatio >= 0.5 || en.intersectionRect.height >= 250);
+        if (v.inView && !document.hidden) startView(v); else stopView(v);
+      });
+    }, { threshold: thresholds });
+    var initViews = function () {
+      Object.keys(SECTIONS).forEach(function (name) {
+        if (views[name]) return;
+        var el = document.querySelector(SECTIONS[name]);
+        if (!el) return;
+        var v = { el: el, inView: false, since: null, totalMs: 0, firstMs: null };
+        el.__ccView = v; views[name] = v; io.observe(el);
+      });
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initViews);
+    else initViews();
+    document.addEventListener("visibilitychange", function () {
+      Object.keys(views).forEach(function (k) {
+        var v = views[k];
+        if (document.hidden) stopView(v); else if (v.inView) startView(v);
+      });
+    });
+  }
+
+  // Snapshot for the payload: one entry per section. `shown` is false when the
+  // participant's layout doesn't include that section (its other values are then null).
+  window.__ccSectionViews = function () {
+    var out = {};
+    Object.keys(SECTIONS).forEach(function (name) {
+      var v = views[name];
+      var shown = !!(v && isShown(v.el));
+      var total = v ? v.totalMs + (v.since !== null ? Date.now() - v.since : 0) : 0;
+      out[name] = {
+        shown:            shown,
+        seen:             shown ? v.firstMs !== null : null,
+        firstSeenSeconds: shown && v.firstMs !== null ? Number((v.firstMs / 1000).toFixed(2)) : null,
+        visibleSeconds:   shown ? Number((total / 1000).toFixed(2)) : null,
+        seenBeforeFirstChoice: shown
+          ? (v.firstMs !== null && (tracking.firstChoiceTime === null || v.firstMs <= tracking.firstChoiceTime))
+          : null
+      };
+    });
+    return out;
+  };
 })();
+
+// ─── Device conditions that can affect data quality ─────────
+// Browser default text size (a larger value means the participant enlarged text
+// in their phone/browser settings), page load time, and connection type.
+function getEnvironmentInfo() {
+  var info = { defaultFontSizePx: null, pageLoadSeconds: null, domReadySeconds: null, connectionType: null };
+  try {
+    var probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;visibility:hidden;font-size:medium;line-height:1;";
+    probe.textContent = "M";
+    document.body.appendChild(probe);
+    info.defaultFontSizePx = parseFloat(getComputedStyle(probe).fontSize) || null;
+    document.body.removeChild(probe);
+  } catch (e) {}
+  try {
+    var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+    if (nav) {
+      if (nav.loadEventEnd > 0)            info.pageLoadSeconds = Number((nav.loadEventEnd / 1000).toFixed(2));
+      if (nav.domContentLoadedEventEnd > 0) info.domReadySeconds = Number((nav.domContentLoadedEventEnd / 1000).toFixed(2));
+    } else if (performance.timing && performance.timing.loadEventEnd > 0) {
+      var pt = performance.timing;
+      info.pageLoadSeconds = Number(((pt.loadEventEnd - pt.navigationStart) / 1000).toFixed(2));
+      info.domReadySeconds = Number(((pt.domContentLoadedEventEnd - pt.navigationStart) / 1000).toFixed(2));
+    }
+  } catch (e) {}
+  try {
+    var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (c && c.effectiveType) info.connectionType = c.effectiveType;   // Android/Chrome only; blank on iPhone
+  } catch (e) {}
+  return info;
+}
 
 function downloadSession() {
   if (submitted) return;
@@ -832,19 +1062,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const dateFmt = { month: 'short', day: 'numeric', year: 'numeric' };
 
-  // Payment due date (25 days out from today).
+  // Payment due date (14 days out from today).
   const targetDueDateEl = document.getElementById("dynamicDueDate");
   if (targetDueDateEl) {
     const due = new Date();
-    due.setDate(due.getDate() + 25);
+    due.setDate(due.getDate() + 14);
     targetDueDateEl.textContent = due.toLocaleDateString('en-US', dateFmt);
   }
 
-  // Statement "As of" date (statement closed ~5 days ago).
+  // Statement "As of" date (statement closed ~14 days ago).
   const statementDateEl = document.getElementById("statementDate");
   if (statementDateEl) {
     const closed = new Date();
-    closed.setDate(closed.getDate() - 5);
+    closed.setDate(closed.getDate() - 14);
     statementDateEl.textContent = closed.toLocaleDateString('en-US', dateFmt);
   }
 

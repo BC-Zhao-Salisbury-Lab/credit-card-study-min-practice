@@ -36,6 +36,13 @@ exactly like any other survey data.
 - Any custom "Other Amount" they entered
 - Whether/how they used the slider, and the values they explored
 - Number of interactions and timing (total time, time to first slider/custom use)
+- Mouse, keyboard and scrolling activity on computers (clicks, cursor movement, key presses)
+- Touch activity on phones and tablets (taps, swipes, pinch‑zoom gestures, slider drags)
+- Which parts of the page were actually on screen, for how long, and whether
+  before the first payment choice
+- Device conditions that can affect data quality: whether the device has a
+  touchscreen, the browser's default text size, page load time, network speed
+  class (Android only), and time spent away from the page
 - A random session ID and start/end timestamps
 
 No personally identifying information is collected by the tool.
@@ -59,7 +66,10 @@ back‑end server or database and does not transmit data to any external or
 third‑party service, and the GitHub Pages host only serves the page's files. As
 the participant interacts with the task, the page records behavioral data
 (the assigned display condition, the payment option chosen, any custom amount
-entered, slider use, interaction counts, and timing), along with a randomly
+entered, slider use, interaction counts, and timing; mouse, keyboard, scroll and
+touch activity; which parts of the page were on screen and for how long; and
+non‑identifying device conditions such as touchscreen support, default text size,
+page load time and network speed class), along with a randomly
 generated non‑identifying session identifier; no personally identifying
 information is collected by the task. When the participant submits their payment
 choice, the page passes this data to the enclosing Qualtrics survey using the
