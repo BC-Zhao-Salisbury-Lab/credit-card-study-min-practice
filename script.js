@@ -468,10 +468,11 @@ document.querySelectorAll('input[name="payOption"]').forEach(radio => {
         tracking.allChoices.push(Number(val.toFixed(2)));
       }
     } else {
-      // Picking a fixed option resets any amount typed into "Other Amount".
-      if (paymentInput) paymentInput.value = "";
+      // Picking a fixed option leaves the amount typed into "Other Amount" and
+      // its message on screen (so the message stays paired with that field);
+      // it just isn't the selected choice, so it isn't recorded as customAmount.
+      // Re-selecting "Other" picks that amount up again (branch above).
       tracking.customAmount = null;
-      updateOtherMessage(NaN);
       tracking.allChoices.push(Number((+radio.value).toFixed(2)));
     }
     updateSubmitState();
